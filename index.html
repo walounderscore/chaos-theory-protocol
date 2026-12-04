@@ -270,6 +270,7 @@
         <button class="copy-btn" style="background: #21262d; border: 1px solid #30363d;" onclick="forceRegenerateEmbed()">♻️ Update Release Info (Same Audio)</button>
         <button type="button" class="copy-btn" onclick="generateSeoSnippet()" style="margin-top:12px;">🔎 Generate search-friendly metadata</button>
         <button id="update-all-btn" class="copy-btn" style="background:#21262d;border:1px solid #30363d;" onclick="updateAllReleases()">🔄 Update All Releases</button>
+        <button class="copy-btn" style="background:#21262d;border:1px solid #30363d;" onclick="copyLinkEmbedScript()">🔗 Copy "links become players" script</button>        
         <textarea id="seo-snippet-box" class="embed-box" style="height:140px;" readonly placeholder="Paste this on the page that hosts your embed, next to the player."></textarea>
       </div>
     </div>
@@ -2297,6 +2298,7 @@
         typeof applyArtistLink === 'function' ? applyArtistLink : null,
         typeof discPlayAsk === 'function' ? discPlayAsk : null,
         typeof chaosStreamTimer === 'function' ? chaosStreamTimer : null,
+        typeof discPlayNext === 'function' ? discPlayNext : null,
       ];
 
       funcs.forEach(f => {
@@ -3398,10 +3400,28 @@
       const cur = currentManifest.tracks || [];
       const same = cur.length === list.length && cur.every((t, i) => t.widgetFileId === list[i].widgetFileId);
       if (same) { discPlay(list, source, after); return; }
-      discNote('Replace your queue (' + cur.length + ' tracks)?', [
+      discNote('Play ' + list.length + (list.length === 1 ? ' track' : ' tracks') + ':', [
         { label: 'Replace queue', run: () => discPlay(list, source, after) },
-        { label: 'Add to queue', run: () => discAdd(list) }
+        { label: 'Play next', run: () => discPlayNext(list) },
+        { label: 'Add to end', run: () => discAdd(list) }
       ]);
+    }
+
+    function discPlayNext(list, force) {
+      if (!list.length) return;
+      const cur = currentManifest.tracks || [];
+      const have = new Set(cur.map(t => t.widgetFileId));
+      const fresh = force ? list : list.filter(t => !have.has(t.widgetFileId));
+      const dupes = force ? [] : list.filter(t => have.has(t.widgetFileId));
+      if (fresh.length) {
+        const at = Math.min(cur.length, currentTrackIndex + 1);
+        currentManifest.tracks = cur.slice(0, at).concat(fresh, cur.slice(at));
+        renderQueue();
+        try { if (window.gtag) window.gtag('event', 'queue_add', { source: 'discography', mode: 'next', tracks: fresh.length }); } catch (e) {}
+      }
+      const again = dupes.length ? { label: 'Add again?', run: () => discPlayNext(dupes, true) } : null;
+      if (fresh.length) discNote('Playing next: ' + fresh.length + (dupes.length ? ' · ' + dupes.length + ' already queued' : ''), again);
+      else discNote('Already in your queue', again);
     }
     
     function discAdd(list, force) {
@@ -3487,7 +3507,7 @@
         b.onclick = fn;
         return b;
       };
-      acts.appendChild(mk('▶ Play selected', '#238636', () => discPlay(discCollect(true))));
+      acts.appendChild(mk('▶ Play selected', '#238636', () => discPlayAsk(discCollect(true))));
       acts.appendChild(mk('＋ Add to queue', '#1f6feb', () => discAdd(discCollect(true))));
       acts.appendChild(el('span', 'font-size:11px;color:#8b949e;', sel.size ? sel.size + ' selected' : releases.length + ' releases'));
       const msg = el('span', 'font-size:11px;color:#7ee787;');
@@ -3568,7 +3588,7 @@
           return b;
         };
         head.appendChild(ic('＋', 'Add to queue', () => discAdd(discCollect(false, rel))));
-        head.appendChild(ic('▶', 'Play now', () => discPlay(discCollect(false, rel))));
+        head.appendChild(ic('▶', 'Play now', () => discPlayAsk(discCollect(false, rel))));
         head.appendChild(ic(opened[rel.id] ? 'Close' : 'Open', 'Choose tracks', () => { opened[rel.id] = !opened[rel.id]; renderDiscography(); }));
         row.appendChild(head);
 
@@ -3992,6 +4012,34 @@
       window.__chaosTimerApi = { render, toggle, place, bind, snapshot };
       return window.__chaosTimerApi;
      }    
+    function copyLinkEmbedScript() {
+      const code = `<script>
+(function () {
+  var BASE = ${JSON.stringify(APPS_SCRIPT_URL)};
+  function build(a) {
+    if (a.dataset.chaosDone) return;
+    a.dataset.chaosDone = '1';
+    var box = document.createElement('div');
+    box.style.cssText = 'width:100%;max-width:920px;margin:16px 0;height:' + (window.innerHeight > window.innerWidth ? '720px' : '480px') + ';';
+    var f = document.createElement('iframe');
+    f.src = a.href;
+    f.loading = 'lazy';
+    f.allow = 'autoplay; encrypted-media; fullscreen';
+    f.setAttribute('allowfullscreen', '');
+    f.style.cssText = 'width:100%;height:100%;border:none;border-radius:12px;background:#0d1117;';
+    box.appendChild(f);
+    a.parentNode.replaceChild(box, a);
+  }
+  function run() {
+    var links = document.querySelectorAll('a[href^="' + BASE + '"]');
+    for (var i = 0; i < links.length; i++) build(links[i]);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
+<\/script>`;
+      navigator.clipboard.writeText(code);
+      alert('Script copied. Paste it once near the end of your page (footer or custom-code area). Any link to your player on that page becomes a player.');
+    }    
   </script>
 </body>
 </html>
