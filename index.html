@@ -823,28 +823,27 @@
                 </div>
               </div>
 
-              <div style="margin-bottom: 10px; background: #0d1117; padding: 8px; border-radius: 4px; border: 1px solid #21262d;">
-                <label style="font-size: 0.75rem; font-weight: bold; color: #58a6ff; display: block; margin-bottom: 5px;">🎬 Visuals, Attribution & Display Mode</label>
-                <div class="t-visual-list"></div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 8px;">
-                  <button type="button" class="icon-btn" onclick="addVisualLink(this)">➕ Add link</button>
-                  <label class="icon-btn" style="cursor:pointer;">⬆ Add files<input type="file" class="t-visual-file" accept="image/*,video/mp4,video/webm" multiple hidden onchange="addVisualFiles(this)"></label>
-                  <span style="font-size:0.68rem;color:#8b949e;">Files go up with "Upload Visuals". Links need no upload.</span>
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center;">
-                  <select class="t-aspect-ratio" style="font-size: 0.75rem;"> <!-- your four options --> </select>
-                  <select class="t-display-mode" style="font-size: 0.75rem;"> <!-- your four options --> </select>
-                    <option value="16:9" ${tr.aspectRatio === '16:9' ? 'selected' : ''}>Landscape (16:9)</option>
-                    <option value="1:1" ${tr.aspectRatio === '1:1' || !tr.aspectRatio ? 'selected' : ''}>Square (1:1)</option>
-                    <option value="9:16" ${tr.aspectRatio === '9:16' ? 'selected' : ''}>Portrait (9:16)</option>
-                    <option value="4:5" ${tr.aspectRatio === '4:5' ? 'selected' : ''}>Vertical (4:5)</option>
-                  </select>
-                  <select class="t-display-mode" style="font-size: 0.75rem;">
-                    <option value="full_track" ${tr.displayMode === 'full_track' ? 'selected' : ''}>Full Track Display</option>
-                    <option value="loop_video" ${tr.displayMode === 'loop_video' ? 'selected' : ''}>Loop Videos / GIFs</option>
-                    <option value="slideshow_5s" ${tr.displayMode === 'slideshow_5s' ? 'selected' : ''}>Slideshow (5s)</option>
-                    <option value="slideshow_10s" ${tr.displayMode === 'slideshow_10s' ? 'selected' : ''}>Slideshow (10s)</option>
-                  </select>
+                <div style="margin-bottom: 10px; background: #0d1117; padding: 8px; border-radius: 4px; border: 1px solid #21262d;">
+                  <label style="font-size: 0.75rem; font-weight: bold; color: #58a6ff; display: block; margin-bottom: 5px;">🎬 Visuals, Attribution & Display Mode</label>
+                  <div class="t-visual-list"></div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 8px;">
+                    <button type="button" class="icon-btn" onclick="addVisualLink(this)">➕ Add link</button>
+                    <label class="icon-btn" style="cursor:pointer;">⬆ Add files<input type="file" class="t-visual-file" accept="image/*,video/mp4,video/webm" multiple hidden onchange="addVisualFiles(this)"></label>
+                    <span style="font-size:0.68rem;color:#8b949e;">Files go up with "Upload Visuals". Links need no upload.</span>
+                  </div>
+                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center;">
+                    <select class="t-aspect-ratio" style="font-size: 0.75rem;">
+                      <option value="16:9" ${tr.aspectRatio === '16:9' ? 'selected' : ''}>Landscape (16:9)</option>
+                      <option value="1:1" ${tr.aspectRatio === '1:1' || !tr.aspectRatio ? 'selected' : ''}>Square (1:1)</option>
+                      <option value="9:16" ${tr.aspectRatio === '9:16' ? 'selected' : ''}>Portrait (9:16)</option>
+                      <option value="4:5" ${tr.aspectRatio === '4:5' ? 'selected' : ''}>Vertical (4:5)</option>
+                    </select>
+                    <select class="t-display-mode" style="font-size: 0.75rem;">
+                      <option value="full_track" ${tr.displayMode === 'full_track' ? 'selected' : ''}>Full Track Display</option>
+                      <option value="loop_video" ${tr.displayMode === 'loop_video' ? 'selected' : ''}>Loop Videos / GIFs</option>
+                      <option value="slideshow_5s" ${tr.displayMode === 'slideshow_5s' ? 'selected' : ''}>Slideshow (5s)</option>
+                      <option value="slideshow_10s" ${tr.displayMode === 'slideshow_10s' ? 'selected' : ''}>Slideshow (10s)</option>
+                    </select>
                 </div>
               </div>
 
@@ -1295,18 +1294,17 @@
                 <span style="font-size:0.68rem;color:#8b949e;">Files go up with "Upload Visuals". Links need no upload.</span>
                </div>
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center;">
-                <select class="t-aspect-ratio" style="font-size: 0.75rem;"> <!-- your four options --> </select>
-                <select class="t-display-mode" style="font-size: 0.75rem;"> <!-- your four options --> </select>
-                  <option value="16:9">Landscape (16:9)</option>
-                  <option value="1:1" selected>Square (1:1)</option>
-                  <option value="9:16">Portrait (9:16)</option>
-                  <option value="4:5">Vertical (4:5)</option>
+                <select class="t-aspect-ratio" style="font-size: 0.75rem;">
+                    <option value="16:9">Landscape (16:9)</option>
+                    <option value="1:1" selected>Square (1:1)</option>
+                    <option value="9:16">Portrait (9:16)</option>
+                    <option value="4:5">Vertical (4:5)</option>
                 </select>
                 <select class="t-display-mode" style="font-size: 0.75rem;">
-                  <option value="full_track">Full Track Display</option>
-                  <option value="loop_video">Loop Videos / GIFs</option>
-                  <option value="slideshow_5s">Slideshow (5s)</option>
-                  <option value="slideshow_10s">Slideshow (10s)</option>
+                    <option value="full_track">Full Track Display</option>
+                    <option value="loop_video">Loop Videos / GIFs</option>
+                    <option value="slideshow_5s">Slideshow (5s)</option>
+                    <option value="slideshow_10s">Slideshow (10s)</option>
                 </select>
               </div>
             </div>
