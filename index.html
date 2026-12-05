@@ -227,6 +227,9 @@
         </div>
       </div>
 
+      <div style="margin-top:15px;">
+        <button type="button" id="upload-visuals-btn" class="icon-btn" onclick="uploadPendingVisuals()" style="width:100%;padding:10px;font-size:0.85rem;background:#21262d;border-color:#30363d;color:#58a6ff;">⬆ Upload Visuals (new files only; refreshes this release's player)</button>
+      </div>
       <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 15px;">
         <button type="button" id="save-session-btn" class="icon-btn" onclick="saveCurrentSessionManual()" style="padding: 10px; font-size: 0.85rem; background: #21262d; border-color: #30363d; color: #58a6ff;">💾 Save Session Snapshot</button>
         <button id="build-release-btn" onclick="processAudio()" disabled>🚀 Encrypt, Upload & Build Sovereign Release</button>
@@ -301,6 +304,7 @@
       "Studio Musician", "Ensemble", "Mixing Engineer", "Mastering Engineer", 
       "Composer / Lyricist", "Cover Artist", "Other"
     ];
+    const VISUAL_TYPES = ['Track art', 'Album art', 'Video', 'Reel (loop)', 'GIF', 'Photo', 'Other'];
 
     function logMessage(msg) {
       const logDiv = document.getElementById('log');
@@ -820,10 +824,16 @@
               </div>
 
               <div style="margin-bottom: 10px; background: #0d1117; padding: 8px; border-radius: 4px; border: 1px solid #21262d;">
-                <label style="font-size: 0.75rem; font-weight: bold; color: #58a6ff; display: block; margin-bottom: 5px;">🎬 Visual Asset & Display Mode</label>
-                <div style="display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; align-items: center;">
-                  <input type="file" class="t-visual-file" accept="image/*,video/*" multiple style="font-size: 0.7rem;">
-                  <select class="t-aspect-ratio" style="font-size: 0.75rem;">
+                <label style="font-size: 0.75rem; font-weight: bold; color: #58a6ff; display: block; margin-bottom: 5px;">🎬 Visuals, Attribution & Display Mode</label>
+                <div class="t-visual-list"></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 8px;">
+                  <button type="button" class="icon-btn" onclick="addVisualLink(this)">➕ Add link</button>
+                  <label class="icon-btn" style="cursor:pointer;">⬆ Add files<input type="file" class="t-visual-file" accept="image/*,video/mp4,video/webm" multiple hidden onchange="addVisualFiles(this)"></label>
+                  <span style="font-size:0.68rem;color:#8b949e;">Files go up with "Upload Visuals". Links need no upload.</span>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center;">
+                  <select class="t-aspect-ratio" style="font-size: 0.75rem;"> <!-- your four options --> </select>
+                  <select class="t-display-mode" style="font-size: 0.75rem;"> <!-- your four options --> </select>
                     <option value="16:9" ${tr.aspectRatio === '16:9' ? 'selected' : ''}>Landscape (16:9)</option>
                     <option value="1:1" ${tr.aspectRatio === '1:1' || !tr.aspectRatio ? 'selected' : ''}>Square (1:1)</option>
                     <option value="9:16" ${tr.aspectRatio === '9:16' ? 'selected' : ''}>Portrait (9:16)</option>
@@ -857,6 +867,8 @@
           `;
 
           container.appendChild(trackCard);
+          const vlist = trackCard.querySelector('.t-visual-list');
+          (tr.visuals || []).forEach(v => vlist.appendChild(createVisualRow(v)));    
           attachDragAndDropListeners(trackCard);
 
           const listContainer = document.getElementById(`contributors-list-${index}`);
@@ -1275,10 +1287,16 @@
             </div>
 
             <div style="margin-bottom: 10px; background: #0d1117; padding: 8px; border-radius: 4px; border: 1px solid #21262d;">
-              <label style="font-size: 0.75rem; font-weight: bold; color: #58a6ff; display: block; margin-bottom: 5px;">🎬 Visual Asset & Display Mode</label>
-              <div style="display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; align-items: center;">
-                <input type="file" class="t-visual-file" accept="image/*,video/*" multiple style="font-size: 0.7rem;">
-                <select class="t-aspect-ratio" style="font-size: 0.75rem;">
+              <label style="font-size: 0.75rem; font-weight: bold; color: #58a6ff; display: block; margin-bottom: 5px;">🎬 Visuals, Attribution & Display Mode</label>
+              <div class="t-visual-list"></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 8px;">
+                <button type="button" class="icon-btn" onclick="addVisualLink(this)">➕ Add link</button>
+                <label class="icon-btn" style="cursor:pointer;">⬆ Add files<input type="file" class="t-visual-file" accept="image/*,video/mp4,video/webm" multiple hidden onchange="addVisualFiles(this)"></label>
+                <span style="font-size:0.68rem;color:#8b949e;">Files go up with "Upload Visuals". Links need no upload.</span>
+               </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center;">
+                <select class="t-aspect-ratio" style="font-size: 0.75rem;"> <!-- your four options --> </select>
+                <select class="t-display-mode" style="font-size: 0.75rem;"> <!-- your four options --> </select>
                   <option value="16:9">Landscape (16:9)</option>
                   <option value="1:1" selected>Square (1:1)</option>
                   <option value="9:16">Portrait (9:16)</option>
@@ -1397,6 +1415,7 @@
           displayMode: displayMode,
           thumbData: thumbData,
           contributors: contributors,
+          visuals: collectVisuals(card),
           widgetFileId: ((currentManifest && currentManifest.tracks) || []).find(o => o.fileName === fileName)?.widgetFileId || null
         });
       });
@@ -1611,7 +1630,10 @@
           genre: t.genre || '',
           price: t.price || null,
           thumb: t.thumbData || '',
-          contributors: t.contributors || []
+          contributors: t.contributors || [],
+          aspectRatio: t.aspectRatio || '1:1',
+          displayMode: t.displayMode || 'full_track',
+          visuals: t.visuals || [],
         }));
       return {
         id: manifest.releaseId,
@@ -1929,6 +1951,7 @@
           <p id="active-track-artist" style="margin: 4px 0 0 0; font-size: 14px; color: #8b949e; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${manifest.artist || 'walo, the underscore.'}</p>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <button id="btn-vis-toggle" title="Visuals" style="display:none;background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:4px;padding:3px 7px;font-size:11px;cursor:pointer;">👁️</button>    
           <button id="btn-focus-toggle" title="Focus layout" style="background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:4px;padding:3px 7px;font-size:11px;cursor:pointer;">🎧</button>
           <span id="active-track-num" style="font-size: 12px; color: #58a6ff; font-weight: 700; background: #0d1117; padding: 4px 10px; border-radius: 4px; border: 1px solid #21262d; flex-shrink: 0;">${manifest.tracks.length > 0 ? '1 / ' + manifest.tracks.length : '0 / 0'}</span>
         </div>  
@@ -1937,6 +1960,9 @@
       const focusBtn = nowPlayingTitle.querySelector('#btn-focus-toggle');
       if (focusBtn) focusBtn.onclick = toggleFocusLayout;
 
+      const visBtn = nowPlayingTitle.querySelector('#btn-vis-toggle');
+      if (visBtn) visBtn.onclick = e => { e.stopPropagation(); chaosVisualStage().toggleMenu(); };
+     
       // 🌟 Ideal Taller Rectangular Video Proportions from Screenshot 2
       const videoEl = document.createElement('video');
       videoEl.id = 'sovereign-local-player';
@@ -2141,6 +2167,14 @@
                 .chaos-timer .tl{display:none;}
                 .chaos-timer .ts{display:inline;}
               }
+
+              .video-js .vjs-control-bar,.video-js .vjs-big-play-button{z-index:3;}
+              .chaos-stage{position:absolute;inset:0;z-index:1;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none;}
+              .chaos-stage .chaos-frame{position:relative;overflow:hidden;max-width:100%;max-height:100%;background:#000;}
+              .chaos-stage .chaos-frame>img,.chaos-stage .chaos-frame>video,.chaos-stage .chaos-frame>iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover;}
+              .chaos-stage iframe{pointer-events:auto;}
+              .chaos-cap{position:absolute;left:8px;bottom:38px;background:rgba(0,0,0,0.55);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px;pointer-events:none;}
+              .chaos-cap-r{left:auto;right:8px;pointer-events:auto;text-decoration:none;}    
               `;
             document.head.appendChild(rs);
       chaosStreamTimer().place();
@@ -2299,6 +2333,7 @@
         typeof discPlayAsk === 'function' ? discPlayAsk : null,
         typeof chaosStreamTimer === 'function' ? chaosStreamTimer : null,
         typeof discPlayNext === 'function' ? discPlayNext : null,
+        typeof chaosVisualStage === 'function' ? chaosVisualStage : null,
       ];
 
       funcs.forEach(f => {
@@ -2523,6 +2558,7 @@
          // 🎵 Video.js player uses Track Cover Art / Album Cover as its poster
          const trackPoster = track.cover || currentManifest.coverArtData || track.thumbData || currentManifest.artistImgData || '';
          if (trackPoster) player.poster(trackPoster);
+         chaosVisualStage().render(track);    
 
          document.title = (track.title || '') + ' — ' + trackArtistLine(track) + ' · ' + (track.releaseTitle || currentManifest.title || '');
          try {
@@ -3338,6 +3374,9 @@
         genre: t.genre || '',
         thumbData: t.thumb || rel.thumb || null,
         price: t.price || null,
+        aspectRatio: t.aspectRatio || '1:1',
+        displayMode: t.displayMode || 'full_track',
+        visuals: t.visuals || [],
       };
       if (currentManifest.releaseId && rel.id === currentManifest.releaseId) return base;
       return Object.assign(base, {
@@ -4039,6 +4078,350 @@
 <\/script>`;
       navigator.clipboard.writeText(code);
       alert('Script copied. Paste it once near the end of your page (footer or custom-code area). Any link to your player on that page becomes a player.');
+    }    
+
+    function parseVisualSource(raw, type) {
+      let s = String(raw || '').trim();
+      if (!s) return null;
+      const tag = s.match(/\bsrc\s*=\s*["']([^"']+)["']/i);   // a pasted <img ...> tag from the Google Photos tool
+      if (tag) s = tag[1];
+      let u;
+      try { u = new URL(s); } catch (e) { return { error: 'Not a valid link' }; }
+      if (!/^https?:$/.test(u.protocol)) return { error: 'Links must start with http or https' };
+      const host = u.hostname.replace(/^www\./, '');
+      const wantsVideo = /^(Video|Reel)/i.test(type || '');
+
+      let yt = '';
+      if (host === 'youtu.be') yt = u.pathname.slice(1);
+      else if (/(^|\.)youtube(-nocookie)?\.com$/.test(host)) {
+        if (u.pathname === '/watch') yt = u.searchParams.get('v') || '';
+        else { const mm = u.pathname.match(/^\/(embed|shorts|live|v)\/([^/?]+)/); if (mm) yt = mm[2]; }
+      }
+      if (yt) return /^[A-Za-z0-9_-]{6,15}$/.test(yt) ? { kind: 'youtube', ytId: yt } : { error: 'Could not read the YouTube video ID' };
+
+      if (host === 'photos.app.goo.gl' || host === 'photos.google.com')
+        return { error: 'Google Photos share links are web pages. Run the photo through the Google Photos link tool and paste the image link it gives you.' };
+
+      if (host === 'drive.google.com') {
+        const id = (u.pathname.match(/\/file\/d\/([^/]+)/) || [])[1] || u.searchParams.get('id') || '';
+        if (!/^[A-Za-z0-9_-]{20,60}$/.test(id)) return { error: 'Could not read the Drive file ID' };
+        return { kind: wantsVideo ? 'video' : (type === 'GIF' ? 'gif' : 'image'), fileId: id };
+      }
+
+      const path = u.pathname.toLowerCase();
+      if (/\.(mp4|webm)$/.test(path)) return { kind: 'video', src: u.href };
+      if (/\.gif$/.test(path)) return { kind: 'gif', src: u.href };
+      return { kind: wantsVideo ? 'video' : 'image', src: u.href };
+    }
+
+    function createVisualRow(v) {
+      v = v || {};
+      const row = document.createElement('div');
+      row.className = 'visual-row';
+      row.dataset.vkey = v.vkey || ('v' + Math.random().toString(36).slice(2, 8));
+      row.style.cssText = 'display:grid;grid-template-columns:minmax(110px,1fr) 2.2fr auto;gap:6px;align-items:start;margin-bottom:4px;';
+
+      const preset = VISUAL_TYPES.includes(v.type);
+      const selType = preset ? v.type : (v.type ? 'Other' : 'Photo');
+
+      const typeWrap = document.createElement('div');
+      typeWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+      const sel = document.createElement('select');
+      sel.className = 'v-type';
+      sel.style.cssText = 'width:100%;font-size:0.75rem;';
+      VISUAL_TYPES.forEach(t => { const o = document.createElement('option'); o.value = t; o.textContent = t; if (t === selType) o.selected = true; sel.appendChild(o); });
+      const custom = document.createElement('input');
+      custom.type = 'text';
+      custom.className = 'v-custom';
+      custom.placeholder = 'Custom label…';
+      custom.value = preset ? '' : (v.label || v.type || '');
+      custom.style.cssText = 'width:100%;font-size:0.75rem;display:' + (selType === 'Other' ? 'block' : 'none') + ';';
+      sel.onchange = () => { custom.style.display = sel.value === 'Other' ? 'block' : 'none'; if (sel.value === 'Other') custom.focus(); };
+      typeWrap.appendChild(sel);
+      typeWrap.appendChild(custom);
+
+      const isFile = !!(v._file || (v.uploaded && v.fileId));
+      let srcEl;
+      if (isFile) {
+        if (v.uploaded && v.fileId) { row.dataset.uploaded = '1'; row.dataset.fileId = v.fileId; }
+        row._file = v._file || null;
+        row.dataset.kind = v.kind || 'image';
+        row.dataset.name = v.name || (v._file ? v._file.name : '');
+        srcEl = document.createElement('div');
+        srcEl.className = 'v-file';
+        srcEl.style.cssText = 'font-size:0.72rem;color:#8b949e;padding-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+        srcEl.textContent = '📎 ' + row.dataset.name + (v._file ? ' (' + (v._file.size / 1048576).toFixed(1) + ' MB)' : '');
+        const st = document.createElement('span');
+        st.className = 'v-status';
+        st.textContent = v.uploaded ? ' · ✓ uploaded' : ' · pending upload';
+        srcEl.appendChild(st);
+        srcEl.title = row.dataset.name;
+      } else {
+        srcEl = document.createElement('input');
+        srcEl.type = 'text';
+        srcEl.className = 'v-src';
+        srcEl.placeholder = 'Paste a link: YouTube, Google Photos image, GIF/image/video URL, Drive link';
+        srcEl.value = v.src || (v.ytId ? 'https://youtu.be/' + v.ytId : (v.fileId ? 'https://drive.google.com/file/d/' + v.fileId + '/view' : ''));
+        srcEl.style.cssText = 'width:100%;font-size:0.75rem;';
+      }
+
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'subtle-btn';
+      rm.title = 'Remove';
+      rm.textContent = '✕';
+      rm.onclick = () => row.remove();
+
+      row.appendChild(typeWrap);
+      row.appendChild(srcEl);
+      row.appendChild(rm);
+      return row;
+    }
+
+    function addVisualLink(btn) {
+      const list = btn.closest('.track-card').querySelector('.t-visual-list');
+      const row = createVisualRow({ type: 'Photo' });
+      list.appendChild(row);
+      const inp = row.querySelector('.v-src');
+      if (inp) inp.focus();
+    }
+
+    function addVisualFiles(input) {
+      const list = input.closest('.track-card').querySelector('.t-visual-list');
+      Array.from(input.files || []).forEach(f => {
+        const isImg = /^image\//.test(f.type), isVid = /^video\/(mp4|webm)$/.test(f.type);
+        if (!isImg && !isVid) { alert('"' + f.name + '" skipped: use images, GIFs, or MP4/WebM video.'); return; }
+        if (f.size > 30 * 1048576) { alert('"' + f.name + '" is over 30 MB. Compress it, or link to a YouTube upload instead.'); return; }
+        const kind = f.type === 'image/gif' ? 'gif' : (isVid ? 'video' : 'image');
+        list.appendChild(createVisualRow({ type: kind === 'gif' ? 'GIF' : (isVid ? 'Video' : 'Photo'), kind: kind, _file: f, name: f.name }));
+      });
+      input.value = '';
+    }
+
+    function collectVisuals(card) {
+      const out = [];
+      card.querySelectorAll('.visual-row').forEach(row => {
+        const type = row.querySelector('.v-type')?.value || 'Photo';
+        const custom = (row.querySelector('.v-custom')?.value || '').trim();
+        const base = { vkey: row.dataset.vkey, type: type, label: type === 'Other' ? (custom || 'Visual') : '' };
+        if (row.dataset.uploaded === '1' && row.dataset.fileId) {
+          out.push(Object.assign(base, { kind: row.dataset.kind || 'image', fileId: row.dataset.fileId, name: row.dataset.name || '', uploaded: true }));
+          return;
+        }
+        if (row._file) return;   // chosen but not uploaded yet: kept out of the release until "Upload Visuals"
+        const input = row.querySelector('.v-src');
+        if (!input) return;
+        const p = parseVisualSource(input.value, type);
+        if (!p) { input.style.borderColor = ''; input.title = ''; return; }
+        if (p.error) { input.style.borderColor = '#f85149'; input.title = p.error; return; }
+        input.style.borderColor = '';
+        input.title = '';
+        out.push(Object.assign(base, p));
+      });
+      return out;
+    }
+
+    async function uploadPendingVisuals() {
+      if (!accessToken || !driveFolderId) { alert('Please connect Google Drive first.'); return; }
+      const rows = Array.from(document.querySelectorAll('.visual-row')).filter(r => r._file && !r.dataset.fileId);
+      if (!rows.length) { alert('No new visual files to upload. Links need no upload: just press Update Release Info.'); return; }
+      const bytes = rows.reduce((n, r) => n + r._file.size, 0);
+      if (!confirm('Upload ' + rows.length + ' visual file(s)? About ' + (bytes / 1048576).toFixed(1) + ' MB (still images are resized first).')) return;
+
+      const btn = document.getElementById('upload-visuals-btn');
+      const label = btn ? btn.innerText : '';
+      const rid = compileCurrentManifest().releaseId || 'r';
+      let done = 0;
+      const failed = [];
+
+      for (const row of rows) {
+        if (btn) btn.innerText = '⏳ ' + (done + failed.length + 1) + '/' + rows.length;
+        const f = row._file;
+        try {
+          const card = row.closest('.track-card');
+          const slug = ((card.querySelector('.t-title')?.value) || 'track').toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24);
+          let data = f, mime = f.type || 'application/octet-stream';
+          if (/^image\//.test(mime) && mime !== 'image/gif') {
+            const dataUrl = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(f); });
+            const small = await shrinkIfLarger(dataUrl, 1200, 0.82);
+            const blob = await (await fetch(small)).blob();
+            data = blob;
+            mime = blob.type || 'image/jpeg';
+          }
+          const ext = (mime.split('/')[1] || 'bin').replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '');
+          const id = await uploadFileToDrive('visual_' + rid + '_' + slug + '_' + row.dataset.vkey + '.' + ext, data, mime);
+          if (!id) throw new Error('no file ID returned');
+          row.dataset.fileId = id;
+          row.dataset.uploaded = '1';
+          row.dataset.kind = mime === 'image/gif' ? 'gif' : (/^video\//.test(mime) ? 'video' : 'image');
+          const st = row.querySelector('.v-status');
+          if (st) st.textContent = ' · ✓ uploaded';
+          done++;
+        } catch (err) {
+          failed.push(f.name + ' (' + err.message + ')');
+        }
+      }
+      if (btn) btn.innerText = label;
+      logMessage('🎬 Visuals uploaded: ' + done + ' of ' + rows.length + '.');
+      if (failed.length) alert('Some files failed:\n- ' + failed.join('\n- '));
+      if (done) await forceRegenerateEmbed();
+    }
+
+    function chaosVisualStage() {
+      if (window.__chaosVisApi) return window.__chaosVisApi;
+      const S = { on: false, pick: 'seq', size: 'frame', key: '', timer: null, menu: null };
+      try { if (localStorage.getItem('chaos_vis_size') === 'fill') S.size = 'fill'; } catch (e) {}
+
+      const curTrack = () => (currentManifest && currentManifest.tracks && currentManifest.tracks[currentTrackIndex]) || null;
+      const playerObj = () => (window.videojs ? videojs.getPlayer('sovereign-local-player') : null);
+      const usable = v => !!(v && (v.src || v.fileId || v.ytId));
+      const labelFor = v => (v.type === 'Other' ? (v.label || 'Visual') : (v.type || 'Visual'));
+      const iconFor = v => ({ image: '🖼', gif: '🎞', video: '🎬', youtube: '▶️' }[v.kind] || '🖼');
+      const itemsOf = t => ((t && t.visuals) || []).filter(usable);
+      const urlFor = v => {
+        if (v.src) return v.src;
+        if (v.fileId) {
+          const id = encodeURIComponent(v.fileId);
+          if (v.kind === 'video') return 'https://drive.google.com/uc?export=download&id=' + id;
+          if (v.kind === 'gif') return 'https://drive.google.com/uc?export=view&id=' + id;
+          return 'https://drive.google.com/thumbnail?id=' + id + '&sz=w1200';
+        }
+        return '';
+      };
+      const stopTimer = () => { if (S.timer) { clearInterval(S.timer); S.timer = null; } };
+
+      const mount = (frame, v) => {
+        frame.textContent = '';
+        let el;
+        if (v.kind === 'youtube' && v.ytId) {
+          el = document.createElement('iframe');
+          el.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.ytId) + '?autoplay=1&mute=1&controls=0&loop=1&playlist=' + encodeURIComponent(v.ytId) + '&playsinline=1&rel=0&modestbranding=1';
+          el.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          el.allow = 'autoplay; encrypted-media; picture-in-picture';
+          el.setAttribute('allowfullscreen', '');
+        } else if (v.kind === 'video') {
+          el = document.createElement('video');
+          el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; el.preload = 'metadata';
+          el.src = urlFor(v);
+          const pr = el.play(); if (pr && pr.catch) pr.catch(() => {});
+        } else {
+          el = document.createElement('img');
+          el.alt = labelFor(v);
+          el.referrerPolicy = 'no-referrer';
+          el.src = urlFor(v);
+        }
+        frame.appendChild(el);
+        const cap = document.createElement('div');
+        cap.className = 'chaos-cap';
+        cap.textContent = labelFor(v);
+        frame.appendChild(cap);
+        if (v.kind === 'youtube' && v.ytId) {
+          const a = document.createElement('a');
+          a.className = 'chaos-cap chaos-cap-r';
+          a.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.ytId);
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = 'Watch on YouTube ↗';
+          frame.appendChild(a);
+        }
+      };
+
+      const render = track => {
+        stopTimer();
+        const p = playerObj();
+        const host = p && p.el ? p.el() : null;
+        const items = itemsOf(track);
+        const btn = document.getElementById('btn-vis-toggle');
+        if (btn) {
+          btn.style.display = items.length ? '' : 'none';
+          btn.style.background = S.on ? '#1f6feb' : '#21262d';
+          btn.style.color = S.on ? '#fff' : '#c9d1d9';
+        }
+        if (host) { const old = host.querySelector('.chaos-stage'); if (old) old.remove(); }
+        const key = track ? (track.widgetFileId || track.title || '') : '';
+        if (S.key !== key) { S.key = key; S.pick = 'seq'; }
+        if (!host || !S.on || !items.length) return;
+
+        const mode = (track && track.displayMode) || 'full_track';
+        let list;
+        if (S.pick !== 'seq' && items[S.pick]) list = [items[S.pick]];
+        else if (/^slideshow/.test(mode)) list = items.slice();
+        else if (mode === 'loop_video') list = [items.find(v => v.kind === 'video' || v.kind === 'gif' || v.kind === 'youtube') || items[0]];
+        else list = [items[0]];
+
+        const parts = String((track && track.aspectRatio) || '1:1').split(':').map(Number);
+        const aw = parts[0], ah = parts[1];
+        const stage = document.createElement('div');
+        stage.className = 'chaos-stage';
+        const frame = document.createElement('div');
+        frame.className = 'chaos-frame';
+        if (S.size === 'fill' || !aw || !ah) frame.style.cssText = 'width:100%;height:100%;';
+        else frame.style.cssText = 'aspect-ratio:' + aw + '/' + ah + ';' + (aw >= ah ? 'width:100%;' : 'height:100%;');
+        stage.appendChild(frame);
+        host.appendChild(stage);
+
+        let i = 0;
+        mount(frame, list[0]);
+        if (list.length > 1) {
+          const sec = /10s/.test(mode) ? 10 : 5;
+          S.timer = setInterval(() => {
+            if (!frame.isConnected) { stopTimer(); return; }
+            const pl = playerObj();
+            if (pl && pl.paused()) return;
+            i = (i + 1) % list.length;
+            mount(frame, list[i]);
+          }, sec * 1000);
+        }
+      };
+
+      const closeMenu = () => { if (S.menu) { S.menu.remove(); S.menu = null; } };
+      const openMenu = () => {
+        closeMenu();
+        const track = curTrack();
+        const items = itemsOf(track);
+        const btn = document.getElementById('btn-vis-toggle');
+        const wrap = document.getElementById('chaos-sovereign-dashboard');
+        if (!btn || !wrap || !items.length) return;
+        const wr = wrap.getBoundingClientRect(), br = btn.getBoundingClientRect();
+        const m = document.createElement('div');
+        m.id = 'chaos-vis-menu';
+        m.style.cssText = 'position:absolute;z-index:70;width:230px;max-width:90%;background:#161b22;border:1px solid #30363d;border-radius:8px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,0.6);top:' + Math.round(br.bottom - wr.top + 6) + 'px;right:' + Math.max(0, Math.round(wr.right - br.right)) + 'px;';
+        const again = () => { render(track); openMenu(); };
+        const mk = (text, active, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = (active ? '● ' : '○ ') + text;
+          b.style.cssText = 'display:block;width:100%;text-align:left;background:transparent;border:none;border-radius:6px;padding:6px;font-size:12px;cursor:pointer;color:' + (active ? '#58a6ff' : '#c9d1d9') + ';';
+          b.onclick = e => { e.stopPropagation(); fn(); };
+          return b;
+        };
+        const sep = () => { const d = document.createElement('div'); d.style.cssText = 'height:1px;background:#30363d;margin:4px 0;'; return d; };
+
+        m.appendChild(mk(S.on ? 'Visuals on' : 'Visuals off', S.on, () => {
+          S.on = !S.on;
+          try { if (window.gtag) window.gtag('event', 'visuals_toggle', { state: S.on ? 'on' : 'off', track_title: (track && track.title) || '' }); } catch (e) {}
+          again();
+        }));
+        m.appendChild(sep());
+        m.appendChild(mk("Sequence (artist's order)", S.on && S.pick === 'seq', () => { S.on = true; S.pick = 'seq'; again(); }));
+        items.forEach((v, i) => m.appendChild(mk(iconFor(v) + ' ' + labelFor(v), S.on && S.pick === i, () => { S.on = true; S.pick = i; again(); })));
+        m.appendChild(sep());
+        m.appendChild(mk("Frame (artist's ratio)", S.size === 'frame', () => { S.size = 'frame'; try { localStorage.setItem('chaos_vis_size', 'frame'); } catch (e) {} again(); }));
+        m.appendChild(mk('Fill the player', S.size === 'fill', () => { S.size = 'fill'; try { localStorage.setItem('chaos_vis_size', 'fill'); } catch (e) {} again(); }));
+        const note = document.createElement('div');
+        note.style.cssText = 'font-size:10px;color:#8b949e;padding:4px 6px 2px;';
+        note.textContent = 'Visuals load only when switched on.';
+        m.appendChild(note);
+        wrap.appendChild(m);
+        S.menu = m;
+      };
+
+      document.addEventListener('click', e => {
+        if (S.menu && !S.menu.contains(e.target) && !(e.target.closest && e.target.closest('#btn-vis-toggle'))) closeMenu();
+      });
+
+      window.__chaosVisApi = { render, toggleMenu: () => (S.menu ? closeMenu() : openMenu()), closeMenu };
+      return window.__chaosVisApi;
     }    
   </script>
 </body>
