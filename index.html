@@ -304,7 +304,9 @@
       "Studio Musician", "Ensemble", "Mixing Engineer", "Mastering Engineer", 
       "Composer / Lyricist", "Cover Artist", "Other"
     ];
-    const VISUAL_TYPES = ['Track art', 'Album art', 'Video', 'Reel (loop)', 'GIF', 'Photo', 'Other'];
+    const VISUAL_TYPES = ['Track art', 'Album art', 'Video', 'Reel (loop)', 'GIF', 'Photo', 'Podcast', 'Article', 'Link', 'Other'];
+    const VISUAL_RATIOS = [['auto', "Track's ratio"], ['16:9', 'Landscape 16:9'], ['1:1', 'Square 1:1'], ['9:16', 'Portrait 9:16'], ['4:5', 'Vertical 4:5'], ['orig', 'Original']];
+    const VISUAL_DURS = [['auto', 'Auto timing'], ['5', 'Show 5s'], ['10', 'Show 10s'], ['20', 'Show 20s'], ['30', 'Show 30s'], ['60', 'Show 60s'], ['hold', 'Hold to track end']];
 
     function logMessage(msg) {
       const logDiv = document.getElementById('log');
@@ -868,6 +870,7 @@
           container.appendChild(trackCard);
           const vlist = trackCard.querySelector('.t-visual-list');
           (tr.visuals || []).forEach(v => vlist.appendChild(createVisualRow(v)));    
+          renumberVisuals(vlist);
           attachDragAndDropListeners(trackCard);
 
           const listContainer = document.getElementById(`contributors-list-${index}`);
@@ -2173,6 +2176,11 @@
               .chaos-stage iframe{pointer-events:auto;}
               .chaos-cap{position:absolute;left:8px;bottom:38px;background:rgba(0,0,0,0.55);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px;pointer-events:none;}
               .chaos-cap-r{left:auto;right:8px;pointer-events:auto;text-decoration:none;}    
+              .chaos-stage .chaos-frame.contain>img,.chaos-stage .chaos-frame.contain>video{object-fit:contain;}
+              .chaos-linkcard{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px;text-align:center;background-size:cover;background-position:center;background-color:#0d1117;pointer-events:auto;}
+              .chaos-lc-title{color:#fff;font-size:14px;font-weight:700;line-height:1.25;max-width:90%;}
+              .chaos-lc-sub{color:#c9d1d9;font-size:11px;}
+              .chaos-lc-btn{margin-top:6px;background:#1f6feb;color:#fff;text-decoration:none;font-size:12px;font-weight:600;padding:6px 12px;border-radius:6px;}              
               `;
             document.head.appendChild(rs);
       chaosStreamTimer().place();
@@ -2332,6 +2340,7 @@
         typeof chaosStreamTimer === 'function' ? chaosStreamTimer : null,
         typeof discPlayNext === 'function' ? discPlayNext : null,
         typeof chaosVisualStage === 'function' ? chaosVisualStage : null,
+        typeof visualNames === 'function' ? visualNames : null,
       ];
 
       funcs.forEach(f => {
@@ -4081,11 +4090,12 @@
     function parseVisualSource(raw, type) {
       let s = String(raw || '').trim();
       if (!s) return null;
-      const tag = s.match(/\bsrc\s*=\s*["']([^"']+)["']/i);   // a pasted <img ...> tag from the Google Photos tool
+      const tag = s.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
       if (tag) s = tag[1];
       let u;
       try { u = new URL(s); } catch (e) { return { error: 'Not a valid link' }; }
       if (!/^https?:$/.test(u.protocol)) return { error: 'Links must start with http or https' };
+      if (/^(Podcast|Article|Link)$/i.test(type || '')) return { kind: 'link', src: u.href };
       const host = u.hostname.replace(/^www\./, '');
       const wantsVideo = /^(Video|Reel)/i.test(type || '');
 
@@ -4117,25 +4127,32 @@
       const row = document.createElement('div');
       row.className = 'visual-row';
       row.dataset.vkey = v.vkey || ('v' + Math.random().toString(36).slice(2, 8));
-      row.style.cssText = 'display:grid;grid-template-columns:minmax(110px,1fr) 2.2fr auto;gap:6px;align-items:start;margin-bottom:4px;';
+      row.style.cssText = 'background:#010409;border:1px solid #21262d;border-radius:6px;padding:6px;margin-bottom:6px;display:flex;flex-direction:column;gap:6px;';
+
+      const mkSel = (cls, opts, val) => {
+        const s = document.createElement('select');
+        s.className = cls;
+        s.style.cssText = 'width:100%;font-size:0.72rem;';
+        opts.forEach(o => { const op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; if (String(o[0]) === String(val)) op.selected = true; s.appendChild(op); });
+        return s;
+      };
+
+      const l1 = document.createElement('div');
+      l1.style.cssText = 'display:grid;grid-template-columns:minmax(110px,1fr) 2.2fr;gap:6px;align-items:start;';
 
       const preset = VISUAL_TYPES.includes(v.type);
       const selType = preset ? v.type : (v.type ? 'Other' : 'Photo');
-
       const typeWrap = document.createElement('div');
       typeWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
-      const sel = document.createElement('select');
-      sel.className = 'v-type';
-      sel.style.cssText = 'width:100%;font-size:0.75rem;';
-      VISUAL_TYPES.forEach(t => { const o = document.createElement('option'); o.value = t; o.textContent = t; if (t === selType) o.selected = true; sel.appendChild(o); });
+      const sel = mkSel('v-type', VISUAL_TYPES.map(t => [t, t]), selType);
       const custom = document.createElement('input');
       custom.type = 'text';
       custom.className = 'v-custom';
       custom.placeholder = 'Custom label…';
       custom.value = preset ? '' : (v.label || v.type || '');
       custom.style.cssText = 'width:100%;font-size:0.75rem;display:' + (selType === 'Other' ? 'block' : 'none') + ';';
-      sel.onchange = () => { custom.style.display = sel.value === 'Other' ? 'block' : 'none'; if (sel.value === 'Other') custom.focus(); };
-      typeWrap.appendChild(sel);
+      custom.oninput = () => renumberVisuals(row.parentNode);
+      sel.onchange = () => { custom.style.display = sel.value === 'Other' ? 'block' : 'none'; if (sel.value === 'Other') custom.focus(); renumberVisuals(row.parentNode); };      typeWrap.appendChild(sel);
       typeWrap.appendChild(custom);
 
       const isFile = !!(v._file || (v.uploaded && v.fileId));
@@ -4158,21 +4175,41 @@
         srcEl = document.createElement('input');
         srcEl.type = 'text';
         srcEl.className = 'v-src';
-        srcEl.placeholder = 'Paste a link: YouTube, Google Photos image, GIF/image/video URL, Drive link';
+        srcEl.placeholder = 'Paste a link: YouTube, image/GIF/video URL, Google Photos image link, Drive link, or a podcast/article page';
         srcEl.value = v.src || (v.ytId ? 'https://youtu.be/' + v.ytId : (v.fileId ? 'https://drive.google.com/file/d/' + v.fileId + '/view' : ''));
         srcEl.style.cssText = 'width:100%;font-size:0.75rem;';
       }
+      l1.appendChild(typeWrap);
+      l1.appendChild(srcEl);
 
-      const rm = document.createElement('button');
-      rm.type = 'button';
-      rm.className = 'subtle-btn';
-      rm.title = 'Remove';
-      rm.textContent = '✕';
-      rm.onclick = () => row.remove();
+      const l2 = document.createElement('div');
+      l2.style.cssText = 'display:grid;grid-template-columns:1fr 1fr 1.4fr auto;gap:6px;align-items:center;';
+      const ratio = mkSel('v-ratio', VISUAL_RATIOS, v.ratio || 'auto');
+      const dur = mkSel('v-dur', VISUAL_DURS, v.dur || 'auto');
+      const cap = document.createElement('input');
+      cap.type = 'text';
+      cap.className = 'v-cap';
+      cap.placeholder = 'Caption / card title (optional)';
+      cap.value = v.caption || '';
+      cap.style.cssText = 'width:100%;font-size:0.72rem;';
+      cap.oninput = () => renumberVisuals(row.parentNode);
+      const ctl = document.createElement('div');
+      ctl.style.cssText = 'display:flex;gap:2px;';
+      const mkBtn = (txt, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'subtle-btn'; b.title = title; b.textContent = txt; b.onclick = fn; return b; };
+      ctl.appendChild(mkBtn('↑', 'Move up', () => { const p = row.previousElementSibling; if (p) { row.parentNode.insertBefore(row, p); renumberVisuals(row.parentNode); } }));
+      ctl.appendChild(mkBtn('↓', 'Move down', () => { const n = row.nextElementSibling; if (n) { row.parentNode.insertBefore(n, row); renumberVisuals(row.parentNode); } }));
+      ctl.appendChild(mkBtn('✕', 'Remove', () => { const l = row.parentNode; row.remove(); renumberVisuals(l); }));
+      l2.appendChild(ratio);
+      l2.appendChild(dur);
+      l2.appendChild(cap);
+      l2.appendChild(ctl);
 
-      row.appendChild(typeWrap);
-      row.appendChild(srcEl);
-      row.appendChild(rm);
+      const nm = document.createElement('div');
+      nm.className = 'v-name';
+      nm.style.cssText = 'font-size:0.68rem;color:#58a6ff;font-weight:600;';
+      row.appendChild(nm);      
+      row.appendChild(l1);
+      row.appendChild(l2);
       return row;
     }
 
@@ -4180,6 +4217,7 @@
       const list = btn.closest('.track-card').querySelector('.t-visual-list');
       const row = createVisualRow({ type: 'Photo' });
       list.appendChild(row);
+      renumberVisuals(list);
       const inp = row.querySelector('.v-src');
       if (inp) inp.focus();
     }
@@ -4192,6 +4230,7 @@
         if (f.size > 30 * 1048576) { alert('"' + f.name + '" is over 30 MB. Compress it, or link to a YouTube upload instead.'); return; }
         const kind = f.type === 'image/gif' ? 'gif' : (isVid ? 'video' : 'image');
         list.appendChild(createVisualRow({ type: kind === 'gif' ? 'GIF' : (isVid ? 'Video' : 'Photo'), kind: kind, _file: f, name: f.name }));
+        renumberVisuals(list);
       });
       input.value = '';
     }
@@ -4201,12 +4240,19 @@
       card.querySelectorAll('.visual-row').forEach(row => {
         const type = row.querySelector('.v-type')?.value || 'Photo';
         const custom = (row.querySelector('.v-custom')?.value || '').trim();
-        const base = { vkey: row.dataset.vkey, type: type, label: type === 'Other' ? (custom || 'Visual') : '' };
+        const base = {
+          vkey: row.dataset.vkey,
+          type: type,
+          label: type === 'Other' ? (custom || 'Visual') : '',
+          ratio: row.querySelector('.v-ratio')?.value || 'auto',
+          dur: row.querySelector('.v-dur')?.value || 'auto',
+          caption: (row.querySelector('.v-cap')?.value || '').trim()
+        };
         if (row.dataset.uploaded === '1' && row.dataset.fileId) {
           out.push(Object.assign(base, { kind: row.dataset.kind || 'image', fileId: row.dataset.fileId, name: row.dataset.name || '', uploaded: true }));
           return;
         }
-        if (row._file) return;   // chosen but not uploaded yet: kept out of the release until "Upload Visuals"
+        if (row._file) return;   // chosen but not uploaded yet: stays out of the release until "Upload Visuals"
         const input = row.querySelector('.v-src');
         if (!input) return;
         const p = parseVisualSource(input.value, type);
@@ -4267,15 +4313,16 @@
 
     function chaosVisualStage() {
       if (window.__chaosVisApi) return window.__chaosVisApi;
-      const S = { on: false, pick: 'seq', size: 'frame', key: '', timer: null, menu: null };
-      try { if (localStorage.getItem('chaos_vis_size') === 'fill') S.size = 'fill'; } catch (e) {}
+      const S = { on: false, pick: 'seq', size: 'artist', key: '', timer: null, menu: null };
+      try { const z = localStorage.getItem('chaos_vis_size'); if (z === 'fill' || z === 'orig') S.size = z; } catch (e) {}
 
       const curTrack = () => (currentManifest && currentManifest.tracks && currentManifest.tracks[currentTrackIndex]) || null;
       const playerObj = () => (window.videojs ? videojs.getPlayer('sovereign-local-player') : null);
       const usable = v => !!(v && (v.src || v.fileId || v.ytId));
-      const labelFor = v => (v.type === 'Other' ? (v.label || 'Visual') : (v.type || 'Visual'));
-      const iconFor = v => ({ image: '🖼', gif: '🎞', video: '🎬', youtube: '▶️' }[v.kind] || '🖼');
       const itemsOf = t => ((t && t.visuals) || []).filter(usable);
+      const labelFor = v => (v.type === 'Other' ? (v.label || 'Visual') : (v.type || 'Visual'));
+      const iconFor = v => ({ image: '🖼', gif: '🎞', video: '🎬', youtube: '▶️', link: '🔗' }[v.kind] || '🖼');
+      const namesOf = items => visualNames(items);
       const urlFor = v => {
         if (v.src) return v.src;
         if (v.fileId) {
@@ -4286,10 +4333,47 @@
         }
         return '';
       };
-      const stopTimer = () => { if (S.timer) { clearInterval(S.timer); S.timer = null; } };
+      const openUrlFor = v => {
+        if (v.kind === 'youtube' && v.ytId) return 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.ytId);
+        if (v.fileId) return 'https://drive.google.com/file/d/' + encodeURIComponent(v.fileId) + '/view';
+        return v.src || '';
+      };
+      const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+      const posterOf = track => (track && (track.cover || (currentManifest && currentManifest.coverArtData) || track.thumbData)) || '';
+      const stopTimer = () => { if (S.timer) { clearTimeout(S.timer); S.timer = null; } };
+      const ga = (n, p) => { try { if (window.gtag) window.gtag('event', n, p || {}); } catch (e) {} };
 
-      const mount = (frame, v) => {
+      const linkCard = (frame, v, name, track, why) => {
         frame.textContent = '';
+        const card = document.createElement('div');
+        card.className = 'chaos-linkcard';
+        const art = posterOf(track);
+        if (art) card.style.backgroundImage = 'linear-gradient(rgba(13,17,23,0.78),rgba(13,17,23,0.9)),url("' + art.replace(/"/g, '%22') + '")';
+        const t = document.createElement('div');
+        t.className = 'chaos-lc-title';
+        t.textContent = v.caption || name;
+        const s = document.createElement('div');
+        s.className = 'chaos-lc-sub';
+        const href = openUrlFor(v);
+        s.textContent = why || hostOf(href);
+        card.appendChild(t);
+        card.appendChild(s);
+        if (/^https?:\/\//i.test(href)) {
+          const a = document.createElement('a');
+          a.className = 'chaos-lc-btn';
+          a.href = href;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = 'Open ↗';
+          a.addEventListener('click', () => ga('visual_open', { visual_type: labelFor(v), host: hostOf(href) }));
+          card.appendChild(a);
+        }
+        frame.appendChild(card);
+      };
+
+      const mount = (frame, v, name, track) => {
+        frame.textContent = '';
+        if (v.kind === 'link') { linkCard(frame, v, name, track, ''); return; }
         let el;
         if (v.kind === 'youtube' && v.ytId) {
           el = document.createElement('iframe');
@@ -4300,23 +4384,25 @@
         } else if (v.kind === 'video') {
           el = document.createElement('video');
           el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; el.preload = 'metadata';
+          el.addEventListener('error', () => linkCard(frame, v, name, track, 'Preview unavailable'));
           el.src = urlFor(v);
           const pr = el.play(); if (pr && pr.catch) pr.catch(() => {});
         } else {
           el = document.createElement('img');
-          el.alt = labelFor(v);
+          el.alt = name;
           el.referrerPolicy = 'no-referrer';
+          el.addEventListener('error', () => linkCard(frame, v, name, track, 'Preview unavailable'));
           el.src = urlFor(v);
         }
         frame.appendChild(el);
         const cap = document.createElement('div');
         cap.className = 'chaos-cap';
-        cap.textContent = labelFor(v);
+        cap.textContent = name;
         frame.appendChild(cap);
         if (v.kind === 'youtube' && v.ytId) {
           const a = document.createElement('a');
           a.className = 'chaos-cap chaos-cap-r';
-          a.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.ytId);
+          a.href = openUrlFor(v);
           a.target = '_blank';
           a.rel = 'noopener';
           a.textContent = 'Watch on YouTube ↗';
@@ -4324,11 +4410,30 @@
         }
       };
 
+      const ratioFor = (v, track) => {
+        if (S.size === 'fill') return 'fill';
+        if (S.size === 'orig') return 'orig';
+        return (v.ratio && v.ratio !== 'auto') ? v.ratio : ((track && track.aspectRatio) || '1:1');
+      };
+      const sizeFrame = (frame, r, v) => {
+        frame.className = 'chaos-frame';
+        if (r === 'fill') { frame.style.cssText = 'width:100%;height:100%;'; return; }
+        if (r === 'orig') {
+          frame.classList.add('contain');
+          frame.style.cssText = (v.kind === 'youtube') ? 'aspect-ratio:16 / 9;width:100%;' : 'width:100%;height:100%;';
+          return;
+        }
+        const p = String(r).split(':').map(Number);
+        if (!p[0] || !p[1]) { frame.style.cssText = 'width:100%;height:100%;'; return; }
+        frame.style.cssText = 'aspect-ratio:' + p[0] + ' / ' + p[1] + ';' + (p[0] >= p[1] ? 'width:100%;' : 'height:100%;');
+      };
+
       const render = track => {
         stopTimer();
         const p = playerObj();
         const host = p && p.el ? p.el() : null;
         const items = itemsOf(track);
+        const names = namesOf(items);
         const btn = document.getElementById('btn-vis-toggle');
         if (btn) {
           btn.style.display = items.length ? '' : 'none';
@@ -4341,35 +4446,44 @@
         if (!host || !S.on || !items.length) return;
 
         const mode = (track && track.displayMode) || 'full_track';
-        let list;
+        const hasDur = items.some(v => v.dur && v.dur !== 'auto');
+        let list, seq = false;
         if (S.pick !== 'seq' && items[S.pick]) list = [items[S.pick]];
-        else if (/^slideshow/.test(mode)) list = items.slice();
+        else if (items.length > 1 && (/^slideshow/.test(mode) || hasDur)) { list = items.slice(); seq = true; }
         else if (mode === 'loop_video') list = [items.find(v => v.kind === 'video' || v.kind === 'gif' || v.kind === 'youtube') || items[0]];
         else list = [items[0]];
 
-        const parts = String((track && track.aspectRatio) || '1:1').split(':').map(Number);
-        const aw = parts[0], ah = parts[1];
         const stage = document.createElement('div');
         stage.className = 'chaos-stage';
         const frame = document.createElement('div');
-        frame.className = 'chaos-frame';
-        if (S.size === 'fill' || !aw || !ah) frame.style.cssText = 'width:100%;height:100%;';
-        else frame.style.cssText = 'aspect-ratio:' + aw + '/' + ah + ';' + (aw >= ah ? 'width:100%;' : 'height:100%;');
         stage.appendChild(frame);
         host.appendChild(stage);
 
+        const secsFor = v => {
+          if (v.dur === 'hold') return 0;
+          const n = Number(v.dur);
+          if (n > 0) return n;
+          return /10s/.test(mode) ? 10 : (/5s/.test(mode) ? 5 : 8);
+        };
         let i = 0;
-        mount(frame, list[0]);
-        if (list.length > 1) {
-          const sec = /10s/.test(mode) ? 10 : 5;
-          S.timer = setInterval(() => {
-            if (!frame.isConnected) { stopTimer(); return; }
+        function schedule() {
+          const secs = secsFor(list[i]);
+          if (!seq || secs === 0 || !frame.isConnected) return;
+          S.timer = setTimeout(() => {
             const pl = playerObj();
-            if (pl && pl.paused()) return;
+            if (pl && pl.paused()) { schedule(); return; }
             i = (i + 1) % list.length;
-            mount(frame, list[i]);
-          }, sec * 1000);
+            show();
+          }, secs * 1000);
         }
+        function show() {
+          if (!frame.isConnected) return;
+          const v = list[i];
+          sizeFrame(frame, ratioFor(v, track), v);
+          mount(frame, v, names[items.indexOf(v)] || labelFor(v), track);
+          schedule();
+        }
+        show();
       };
 
       const closeMenu = () => { if (S.menu) { S.menu.remove(); S.menu = null; } };
@@ -4377,13 +4491,14 @@
         closeMenu();
         const track = curTrack();
         const items = itemsOf(track);
+        const names = namesOf(items);
         const btn = document.getElementById('btn-vis-toggle');
         const wrap = document.getElementById('chaos-sovereign-dashboard');
         if (!btn || !wrap || !items.length) return;
         const wr = wrap.getBoundingClientRect(), br = btn.getBoundingClientRect();
         const m = document.createElement('div');
         m.id = 'chaos-vis-menu';
-        m.style.cssText = 'position:absolute;z-index:70;width:230px;max-width:90%;background:#161b22;border:1px solid #30363d;border-radius:8px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,0.6);top:' + Math.round(br.bottom - wr.top + 6) + 'px;right:' + Math.max(0, Math.round(wr.right - br.right)) + 'px;';
+        m.style.cssText = 'position:absolute;z-index:70;width:240px;max-width:90%;background:#161b22;border:1px solid #30363d;border-radius:8px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,0.6);top:' + Math.round(br.bottom - wr.top + 6) + 'px;right:' + Math.max(0, Math.round(wr.right - br.right)) + 'px;';
         const again = () => { render(track); openMenu(); };
         const mk = (text, active, fn) => {
           const b = document.createElement('button');
@@ -4397,15 +4512,21 @@
 
         m.appendChild(mk(S.on ? 'Visuals on' : 'Visuals off', S.on, () => {
           S.on = !S.on;
-          try { if (window.gtag) window.gtag('event', 'visuals_toggle', { state: S.on ? 'on' : 'off', track_title: (track && track.title) || '' }); } catch (e) {}
+          ga('visuals_toggle', { state: S.on ? 'on' : 'off', track_title: (track && track.title) || '' });
           again();
         }));
+        const count = document.createElement('div');
+        count.style.cssText = 'font-size:10px;color:#8b949e;padding:0 6px 2px;';
+        count.textContent = items.length + (items.length === 1 ? ' visual' : ' visuals') + ' on this track';
+        m.appendChild(count);
         m.appendChild(sep());
         m.appendChild(mk("Sequence (artist's order)", S.on && S.pick === 'seq', () => { S.on = true; S.pick = 'seq'; again(); }));
-        items.forEach((v, i) => m.appendChild(mk(iconFor(v) + ' ' + labelFor(v), S.on && S.pick === i, () => { S.on = true; S.pick = i; again(); })));
+        items.forEach((v, i) => m.appendChild(mk(iconFor(v) + ' ' + names[i], S.on && S.pick === i, () => { S.on = true; S.pick = i; again(); })));
         m.appendChild(sep());
-        m.appendChild(mk("Frame (artist's ratio)", S.size === 'frame', () => { S.size = 'frame'; try { localStorage.setItem('chaos_vis_size', 'frame'); } catch (e) {} again(); }));
-        m.appendChild(mk('Fill the player', S.size === 'fill', () => { S.size = 'fill'; try { localStorage.setItem('chaos_vis_size', 'fill'); } catch (e) {} again(); }));
+        const setSize = z => { S.size = z; try { localStorage.setItem('chaos_vis_size', z); } catch (e) {} again(); };
+        m.appendChild(mk("Artist's frames", S.size === 'artist', () => setSize('artist')));
+        m.appendChild(mk('Original ratio', S.size === 'orig', () => setSize('orig')));
+        m.appendChild(mk('Fill the player', S.size === 'fill', () => setSize('fill')));
         const note = document.createElement('div');
         note.style.cssText = 'font-size:10px;color:#8b949e;padding:4px 6px 2px;';
         note.textContent = 'Visuals load only when switched on.';
@@ -4420,7 +4541,29 @@
 
       window.__chaosVisApi = { render, toggleMenu: () => (S.menu ? closeMenu() : openMenu()), closeMenu };
       return window.__chaosVisApi;
-    }    
+    }
+
+    function visualNames(items) {
+      const seen = {};
+      return items.map(v => {
+        if (v.caption) return v.caption;
+        const base = (v.type === 'Other') ? (v.label || 'Visual') : (v.type || 'Visual');
+        const k = base.toLowerCase();
+        seen[k] = (seen[k] || 0) + 1;
+        return seen[k] > 1 ? base + ' ' + seen[k] : base;
+      });
+    }
+
+    function renumberVisuals(list) {
+      if (!list) return;
+      const rows = Array.from(list.querySelectorAll('.visual-row'));
+      const names = visualNames(rows.map(r => ({
+        type: r.querySelector('.v-type')?.value || 'Photo',
+        label: (r.querySelector('.v-custom')?.value || '').trim(),
+        caption: (r.querySelector('.v-cap')?.value || '').trim()
+      })));
+      rows.forEach((r, i) => { const n = r.querySelector('.v-name'); if (n) n.textContent = (i + 1) + '. ' + names[i]; });
+    }
   </script>
 </body>
 </html>
