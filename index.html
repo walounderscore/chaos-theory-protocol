@@ -871,6 +871,7 @@
           const vlist = trackCard.querySelector('.t-visual-list');
           (tr.visuals || []).forEach(v => vlist.appendChild(createVisualRow(v)));    
           renumberVisuals(vlist);
+          trackThumbJob(fillCardThumbs(trackCard, tr));
           attachDragAndDropListeners(trackCard);
 
           const listContainer = document.getElementById(`contributors-list-${index}`);
@@ -3813,6 +3814,7 @@
             if (m.coverArtData) m.coverArtData = await shrinkIfLarger(m.coverArtData, 1600, 0.85);
             if (m.artistImgData) m.artistImgData = await shrinkIfLarger(m.artistImgData, 800, 0.82);
             for (const t of m.tracks) if (t.thumbData) t.thumbData = await shrinkIfLarger(t.thumbData, 96, 0.7);
+            await backfillTrackArt(m);
 
             await uploadReleaseDashboardHtml(m);
             await uploadManifestToDrive(m);
@@ -4662,6 +4664,55 @@
         row.dataset.thumbState = row._thumb ? 'ok' : 'blocked';
       }
       updateThumbNote(row);
+    }
+
+    async function driveFileThumb(fileId) {
+      if (!accessToken) return null;
+      try {
+        const res = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media', { headers: { 'Authorization': 'Bearer ' + accessToken } });
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        if (!/^image\//.test(blob.type)) return null;
+        const url = URL.createObjectURL(blob);
+        try { return await loadThumb(url, 96); } finally { URL.revokeObjectURL(url); }
+      } catch (e) { return null; }
+    }
+
+    async function thumbForVisual(v) {
+      if (!v || (v.kind !== 'image' && v.kind !== 'gif')) return null;
+      let t = null;
+      if (v.fileId) {
+        t = await loadThumb('https://drive.google.com/thumbnail?id=' + encodeURIComponent(v.fileId) + '&sz=w200', 96);
+        if (!t) t = await driveFileThumb(v.fileId);
+      } else if (v.src) {
+        t = await loadThumb(v.src, 96);
+      }
+      return (t && t.length < 60000) ? t : null;
+    }
+
+    async function backfillTrackArt(manifest) {
+      let n = 0;
+      for (const t of (manifest.tracks || [])) {
+        let first = null;
+        for (const v of (t.visuals || [])) {
+          if (v.type !== 'Track art') continue;
+          if (!v.thumb) v.thumb = (await thumbForVisual(v)) || '';
+          if (!first && v.thumb) first = v.thumb;
+        }
+        if (first) { t.thumbData = first; n++; }
+      }
+      return n;
+    }
+
+    async function fillCardThumbs(card, tr) {
+      for (const v of (tr.visuals || [])) {
+        if (v.type !== 'Track art' || v.thumb) continue;
+        const t = await thumbForVisual(v);
+        if (!t) continue;
+        v.thumb = t;
+        const row = Array.from(card.querySelectorAll('.visual-row')).find(r => r.dataset.vkey === v.vkey);
+        if (row) row._thumb = t;
+      }
     }
   </script>
 </body>
