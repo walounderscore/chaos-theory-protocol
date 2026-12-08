@@ -1404,6 +1404,9 @@
           if (name) contributors.push({ role, customRole, name });
         });
 
+        const trackVisuals = collectVisuals(card);
+        const artThumb = (trackVisuals.find(v => v.type === 'Track art' && v.thumb) || {}).thumb || null;
+        
         manifest.tracks.push({
           trackNumber: trackNum,
           fileName: fileName,
@@ -1414,9 +1417,9 @@
           caption: caption,
           aspectRatio: aspectRatio,
           displayMode: displayMode,
-          thumbData: thumbData,
+          thumbData: artThumb || thumbData,
           contributors: contributors,
-          visuals: collectVisuals(card),
+          visuals: trackVisuals,
           widgetFileId: ((currentManifest && currentManifest.tracks) || []).find(o => o.fileName === fileName)?.widgetFileId || null
         });
       });
@@ -1634,7 +1637,7 @@
           contributors: t.contributors || [],
           aspectRatio: t.aspectRatio || '1:1',
           displayMode: t.displayMode || 'full_track',
-          visuals: t.visuals || [],
+          visuals: (t.visuals || []).map(v => { const c = Object.assign({}, v); delete c.thumb; return c; }),
         }));
       return {
         id: manifest.releaseId,
@@ -2180,7 +2183,10 @@
               .chaos-linkcard{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px;text-align:center;background-size:cover;background-position:center;background-color:#0d1117;pointer-events:auto;}
               .chaos-lc-title{color:#fff;font-size:14px;font-weight:700;line-height:1.25;max-width:90%;}
               .chaos-lc-sub{color:#c9d1d9;font-size:11px;}
-              .chaos-lc-btn{margin-top:6px;background:#1f6feb;color:#fff;text-decoration:none;font-size:12px;font-weight:600;padding:6px 12px;border-radius:6px;}              
+              .chaos-lc-btn{margin-top:6px;background:#1f6feb;color:#fff;text-decoration:none;font-size:12px;font-weight:600;padding:6px 12px;border-radius:6px;}   
+              .chaos-late{opacity:0;transition:opacity .6s ease;}
+              .chaos-late.show{opacity:1;}
+              .chaos-late:not(.show){pointer-events:none !important;}              
               `;
             document.head.appendChild(rs);
       chaosStreamTimer().place();
@@ -2211,6 +2217,7 @@
       if (dashboardManifest.tracks) {
         dashboardManifest.tracks.forEach(track => {
           delete track.playlistBase64; // Keep base64 in individual track widgets, not master file!
+          (track.visuals || []).forEach(v => { delete v.thumb; });
         });
       }
 
@@ -3219,6 +3226,7 @@
 
     async function forceRegenerateEmbed() {
       // Re-compile the current manifest from your active workspace inputs
+      await Promise.all(Array.from(window.__chaosThumbJobs || []));      
       const manifest = compileCurrentManifest();
       if (manifest.coverArtData) manifest.coverArtData = await shrinkImage(manifest.coverArtData, 1600, 0.85);
       if (manifest.artistImgData) manifest.artistImgData = await shrinkImage(manifest.artistImgData, 800, 0.82);
@@ -4127,6 +4135,7 @@
       const row = document.createElement('div');
       row.className = 'visual-row';
       row.dataset.vkey = v.vkey || ('v' + Math.random().toString(36).slice(2, 8));
+      row._thumb = v.thumb || null;
       row.style.cssText = 'background:#010409;border:1px solid #21262d;border-radius:6px;padding:6px;margin-bottom:6px;display:flex;flex-direction:column;gap:6px;';
 
       const mkSel = (cls, opts, val) => {
@@ -4152,7 +4161,8 @@
       custom.value = preset ? '' : (v.label || v.type || '');
       custom.style.cssText = 'width:100%;font-size:0.75rem;display:' + (selType === 'Other' ? 'block' : 'none') + ';';
       custom.oninput = () => renumberVisuals(row.parentNode);
-      sel.onchange = () => { custom.style.display = sel.value === 'Other' ? 'block' : 'none'; if (sel.value === 'Other') custom.focus(); renumberVisuals(row.parentNode); };      typeWrap.appendChild(sel);
+      sel.onchange = () => { custom.style.display = sel.value === 'Other' ? 'block' : 'none'; if (sel.value === 'Other') custom.focus(); renumberVisuals(row.parentNode); }; updateThumbNote(row);      
+      typeWrap.appendChild(sel); 
       typeWrap.appendChild(custom);
 
       const isFile = !!(v._file || (v.uploaded && v.fileId));
@@ -4165,6 +4175,7 @@
         srcEl = document.createElement('div');
         srcEl.className = 'v-file';
         srcEl.style.cssText = 'font-size:0.72rem;color:#8b949e;padding-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+        srcEl.onchange = () => trackThumbJob(refreshRowThumb(row));
         srcEl.textContent = '📎 ' + row.dataset.name + (v._file ? ' (' + (v._file.size / 1048576).toFixed(1) + ' MB)' : '');
         const st = document.createElement('span');
         st.className = 'v-status';
@@ -4208,6 +4219,10 @@
       nm.className = 'v-name';
       nm.style.cssText = 'font-size:0.68rem;color:#58a6ff;font-weight:600;';
       row.appendChild(nm);      
+      const note = document.createElement('div');
+      note.className = 'v-note';
+      note.style.cssText = 'font-size:0.68rem;color:#d29922;display:none;';
+      row.appendChild(note);
       row.appendChild(l1);
       row.appendChild(l2);
       return row;
@@ -4229,7 +4244,9 @@
         if (!isImg && !isVid) { alert('"' + f.name + '" skipped: use images, GIFs, or MP4/WebM video.'); return; }
         if (f.size > 30 * 1048576) { alert('"' + f.name + '" is over 30 MB. Compress it, or link to a YouTube upload instead.'); return; }
         const kind = f.type === 'image/gif' ? 'gif' : (isVid ? 'video' : 'image');
-        list.appendChild(createVisualRow({ type: kind === 'gif' ? 'GIF' : (isVid ? 'Video' : 'Photo'), kind: kind, _file: f, name: f.name }));
+        const row = createVisualRow({ type: kind === 'gif' ? 'GIF' : (isVid ? 'Video' : 'Photo'), kind: kind, _file: f, name: f.name });
+        list.appendChild(row);
+        if (kind !== 'video') trackThumbJob(fileThumb(f).then(t => { row._thumb = t; }));        
         renumberVisuals(list);
       });
       input.value = '';
@@ -4246,7 +4263,8 @@
           label: type === 'Other' ? (custom || 'Visual') : '',
           ratio: row.querySelector('.v-ratio')?.value || 'auto',
           dur: row.querySelector('.v-dur')?.value || 'auto',
-          caption: (row.querySelector('.v-cap')?.value || '').trim()
+          caption: (row.querySelector('.v-cap')?.value || '').trim(),
+          thumb: (type === 'Track art' && row._thumb) ? row._thumb : ''
         };
         if (row.dataset.uploaded === '1' && row.dataset.fileId) {
           out.push(Object.assign(base, { kind: row.dataset.kind || 'image', fileId: row.dataset.fileId, name: row.dataset.name || '', uploaded: true }));
@@ -4318,12 +4336,17 @@
 
       const curTrack = () => (currentManifest && currentManifest.tracks && currentManifest.tracks[currentTrackIndex]) || null;
       const playerObj = () => (window.videojs ? videojs.getPlayer('sovereign-local-player') : null);
-      const usable = v => !!(v && (v.src || v.fileId || v.ytId));
-      const itemsOf = t => ((t && t.visuals) || []).filter(usable);
+      const usable = v => !!(v && (v.kind === 'cover' || v.src || v.fileId || v.ytId));
+      const itemsOf = t => {
+        const own = ((t && t.visuals) || []).filter(usable);
+        const art = t ? (t.cover || (currentManifest && currentManifest.coverArtData) || '') : '';
+        return (own.length && art) ? [{ kind: 'cover', type: 'Album art', auto: true, ratio: 'auto', dur: 'auto' }].concat(own) : own;
+      };
       const labelFor = v => (v.type === 'Other' ? (v.label || 'Visual') : (v.type || 'Visual'));
       const iconFor = v => ({ image: '🖼', gif: '🎞', video: '🎬', youtube: '▶️', link: '🔗' }[v.kind] || '🖼');
       const namesOf = items => visualNames(items);
-      const urlFor = v => {
+      const urlFor = (v, track) => {
+        if (v.kind === 'cover') return (track && track.cover) || (currentManifest && currentManifest.coverArtData) || '';
         if (v.src) return v.src;
         if (v.fileId) {
           const id = encodeURIComponent(v.fileId);
@@ -4340,7 +4363,10 @@
       };
       const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
       const posterOf = track => (track && (track.cover || (currentManifest && currentManifest.coverArtData) || track.thumbData)) || '';
-      const stopTimer = () => { if (S.timer) { clearTimeout(S.timer); S.timer = null; } };
+      const stopTimer = () => {
+        if (S.timer) { clearTimeout(S.timer); S.timer = null; }
+        if (S.capTimer) { clearTimeout(S.capTimer); S.capTimer = null; }
+      };
       const ga = (n, p) => { try { if (window.gtag) window.gtag('event', n, p || {}); } catch (e) {} };
 
       const linkCard = (frame, v, name, track, why) => {
@@ -4372,6 +4398,7 @@
       };
 
       const mount = (frame, v, name, track) => {
+        if (S.capTimer) { clearTimeout(S.capTimer); S.capTimer = null; }        
         frame.textContent = '';
         if (v.kind === 'link') { linkCard(frame, v, name, track, ''); return; }
         let el;
@@ -4385,20 +4412,22 @@
           el = document.createElement('video');
           el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; el.preload = 'metadata';
           el.addEventListener('error', () => linkCard(frame, v, name, track, 'Preview unavailable'));
-          el.src = urlFor(v);
+          el.src = urlFor(v, track);
           const pr = el.play(); if (pr && pr.catch) pr.catch(() => {});
         } else {
           el = document.createElement('img');
           el.alt = name;
           el.referrerPolicy = 'no-referrer';
           el.addEventListener('error', () => linkCard(frame, v, name, track, 'Preview unavailable'));
-          el.src = urlFor(v);
+          el.src = urlFor(v, track);
         }
         frame.appendChild(el);
+        const late = [];
         const cap = document.createElement('div');
         cap.className = 'chaos-cap';
         cap.textContent = name;
         frame.appendChild(cap);
+        late.push(cap);
         if (v.kind === 'youtube' && v.ytId) {
           const a = document.createElement('a');
           a.className = 'chaos-cap chaos-cap-r';
@@ -4407,6 +4436,11 @@
           a.rel = 'noopener';
           a.textContent = 'Watch on YouTube ↗';
           frame.appendChild(a);
+          late.push(a);
+        }
+        if (v.kind === 'youtube' || v.kind === 'video') {
+          late.forEach(n => n.classList.add('chaos-late'));
+          S.capTimer = setTimeout(() => { late.forEach(n => n.classList.add('show')); }, 5000);
         }
       };
 
@@ -4446,12 +4480,13 @@
         if (!host || !S.on || !items.length) return;
 
         const mode = (track && track.displayMode) || 'full_track';
-        const hasDur = items.some(v => v.dur && v.dur !== 'auto');
+        const seqItems = items.filter(v => !v.auto);
+        const hasDur = seqItems.some(v => v.dur && v.dur !== 'auto');
         let list, seq = false;
         if (S.pick !== 'seq' && items[S.pick]) list = [items[S.pick]];
-        else if (items.length > 1 && (/^slideshow/.test(mode) || hasDur)) { list = items.slice(); seq = true; }
-        else if (mode === 'loop_video') list = [items.find(v => v.kind === 'video' || v.kind === 'gif' || v.kind === 'youtube') || items[0]];
-        else list = [items[0]];
+        else if (seqItems.length > 1 && (/^slideshow/.test(mode) || hasDur)) { list = seqItems.slice(); seq = true; }
+        else if (mode === 'loop_video') list = [seqItems.find(v => v.kind === 'video' || v.kind === 'gif' || v.kind === 'youtube') || seqItems[0]];
+        else list = [seqItems[0]];
 
         const stage = document.createElement('div');
         stage.className = 'chaos-stage';
@@ -4557,12 +4592,76 @@
     function renumberVisuals(list) {
       if (!list) return;
       const rows = Array.from(list.querySelectorAll('.visual-row'));
-      const names = visualNames(rows.map(r => ({
+      const auto = currentAlbumArtBase64 ? [{ type: 'Album art' }] : [];
+      const names = visualNames(auto.concat(rows.map(r => ({
         type: r.querySelector('.v-type')?.value || 'Photo',
         label: (r.querySelector('.v-custom')?.value || '').trim(),
         caption: (r.querySelector('.v-cap')?.value || '').trim()
-      })));
+      })))).slice(auto.length);
       rows.forEach((r, i) => { const n = r.querySelector('.v-name'); if (n) n.textContent = (i + 1) + '. ' + names[i]; });
+    }
+
+        function trackThumbJob(p) {
+      const jobs = (window.__chaosThumbJobs = window.__chaosThumbJobs || new Set());
+      jobs.add(p);
+      const done = () => jobs.delete(p);
+      p.then(done, done);
+      return p;
+    }
+
+    function fileThumb(file) {
+      return new Promise(resolve => {
+        const fr = new FileReader();
+        fr.onload = () => shrinkImage(fr.result, 96, 0.7).then(t => resolve(t && t.length < 60000 ? t : null), () => resolve(null));
+        fr.onerror = () => resolve(null);
+        fr.readAsDataURL(file);
+      });
+    }
+
+    function loadThumb(url, size) {
+      return new Promise(resolve => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.referrerPolicy = 'no-referrer';
+        img.onload = () => {
+          try {
+            const s = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(img.naturalWidth * s));
+            c.height = Math.max(1, Math.round(img.naturalHeight * s));
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            resolve(c.toDataURL('image/jpeg', 0.7));
+          } catch (e) { resolve(null); }
+        };
+        img.onerror = () => resolve(null);
+        img.src = url;
+      });
+    }
+
+    function updateThumbNote(row) {
+      const note = row.querySelector('.v-note');
+      if (!note) return;
+      const art = row.querySelector('.v-type')?.value === 'Track art';
+      note.style.display = (art && row.dataset.thumbState === 'blocked') ? 'block' : 'none';
+      note.textContent = 'Queue icon unavailable: this link blocks previews from other sites. Upload the image instead, or use a Drive or Google Photos image link.';
+    }
+
+    async function refreshRowThumb(row) {
+      const input = row.querySelector('.v-src');
+      if (!input) return;
+      const tok = (row._thumbTok = (row._thumbTok || 0) + 1);
+      const type = row.querySelector('.v-type')?.value || 'Photo';
+      const p = parseVisualSource(input.value, type);
+      row._thumb = null;
+      row.dataset.thumbState = '';
+      if (p && !p.error && (p.kind === 'image' || p.kind === 'gif')) {
+        const url = p.fileId ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(p.fileId) + '&sz=w200' : p.src;
+        const t = await loadThumb(url, 96);
+        if (row._thumbTok !== tok) return;
+        row._thumb = (t && t.length < 60000) ? t : null;
+        row.dataset.thumbState = row._thumb ? 'ok' : 'blocked';
+      }
+      updateThumbNote(row);
     }
   </script>
 </body>
